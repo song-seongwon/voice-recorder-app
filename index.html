@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>음성 녹음기 + STT</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    background: #f5f5f7;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    color: #1d1d1f;
+  }
+  .container {
+    background: #fff;
+    border-radius: 20px;
+    padding: 40px 32px;
+    width: 100%;
+    max-width: 520px;
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06);
+  }
+  h1 {
+    font-size: 22px;
+    font-weight: 600;
+    text-align: center;
+    margin-bottom: 8px;
+  }
+  .subtitle {
+    text-align: center;
+    color: #86868b;
+    font-size: 14px;
+    margin-bottom: 24px;
+  }
+  .controls-row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 24px;
+    font-size: 13px;
+    color: #86868b;
+    flex-wrap: wrap;
+  }
+  .controls-row select {
+    border: 1px solid #d2d2d7;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 13px;
+    background: #fff;
+    cursor: pointer;
+  }
+  .stt-toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .timer {
+    text-align: center;
+    font-size: 48px;
+    font-weight: 300;
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 20px;
+    letter-spacing: 1px;
+  }
+  .visualizer-wrap {
+    height: 70px;
+    background: #f5f5f7;
+    border-radius: 12px;
+    margin-bottom: 16px;
+    overflow: hidden;
+  }
+  canvas { width: 100%; height: 100%; display: block; }
+  .live-transcript {
+    background: #f5f5f7;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 20px;
+    min-height: 60px;
+    max-height: 120px;
+    overflow-y: auto;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .live-transcript .placeholder { color: #c7c7cc; font-style: italic; }
+  .live-transcript .interim { color: #86868b; }
+  .controls {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 20px;
+    margin-bottom: 20px;
+  }
+  .record-btn {
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    border: none;
+    background: #ff3b30;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s ease;
+    box-shadow: 0 4px 12px rgba(255, 59, 48, 0.3);
+  }
+  .record-btn:hover { transform: scale(1.05); }
+  .record-btn:active { transform: scale(0.95); }
+  .record-btn .inner {
+    width: 32px;
+    height: 32px;
+    background: #fff;
+    border-radius: 50%;
+    transition: all 0.3s ease;
+  }
+  .record-btn.recording .inner {
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+  }
+  .record-btn.recording { animation: pulse 1.5s infinite; }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 4px 12px rgba(255, 59, 48, 0.3); }
+    50% { box-shadow: 0 4px 24px rgba(255, 59, 48, 0.6); }
+  }
+  .status {
+    text-align: center;
+    font-size: 14px;
+    color: #86868b;
+    margin-bottom: 20px;
+    min-height: 20px;
+  }
+  .status.recording { color: #ff3b30; font-weight: 500; }
+  .recordings {
+    margin-top: 20px;
+    border-top: 1px solid #e8e8ed;
+    padding-top: 20px;
+  }
+  .recordings-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #86868b;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 12px;
+  }
+  .recording-item {
+    background: #f5f5f7;
+    border-radius: 10px;
+    margin-bottom: 10px;
+    padding: 12px;
+  }
+  .recording-item .top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .recording-item audio { flex: 1; height: 36px; min-width: 0; }
+  .recording-info {
+    font-size: 13px;
+    min-width: 50px;
+    font-weight: 500;
+  }
+  .recording-info small { color: #86868b; font-weight: 400; }
+  .transcript-box {
+    background: #fff;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 13px;
+    line-height: 1.5;
+    border: 1px solid #e8e8ed;
+    max-height: 100px;
+    overflow-y: auto;
+    margin-top: 8px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .transcript-box.empty { color: #c7c7cc; font-style: italic; }
+  .actions { display: flex; gap: 2px; }
+  .icon-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 6px;
+    color: #007aff;
+    display: flex;
+    align-items: center;
+    border-radius: 6px;
+  }
+  .icon-btn:hover:not(:disabled) { background: rgba(0, 122, 255, 0.1); }
+  .icon-btn.delete { color: #ff3b30; }
+  .icon-btn.delete:hover { background: rgba(255, 59, 48, 0.1); }
+  .icon-btn.copy { color: #34c759; }
+  .icon-btn.copy:hover:not(:disabled) { background: rgba(52, 199, 89, 0.1); }
+  .icon-btn svg { width: 18px; height: 18px; }
+  .icon-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .empty-state {
+    text-align: center;
+    color: #c7c7cc;
+    font-size: 13px;
+    padding: 20px;
+  }
+  .warning {
+    background: #fff4e5;
+    color: #8b5a00;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 12px;
+    margin-bottom: 16px;
+    text-align: center;
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🎙️ 음성 녹음기 + STT</h1>
+  <p class="subtitle">버튼을 눌러 녹음하면 자동으로 텍스트로 변환됩니다</p>
+
+  <div id="browserWarning" class="warning" style="display:none;">
+    ⚠️ 이 브라우저는 음성 인식(STT)을 지원하지 않습니다. 녹음 기능만 사용 가능합니다.
+  </div>
+
+  <div class="controls-row">
+    <label>언어:</label>
+    <select id="langSelect">
+      <option value="ko-KR">한국어</option>
+      <option value="en-US">English (US)</option>
+      <option value="en-GB">English (UK)</option>
+      <option value="ja-JP">日本語</option>
+      <option value="zh-CN">中文 (简体)</option>
+      <option value="es-ES">Español</option>
+      <option value="fr-FR">Français</option>
+      <option value="de-DE">Deutsch</option>
+    </select>
+    <label class="stt-toggle">
+      <input type="checkbox" id="sttEnabled" checked>
+      <span>STT 사용</span>
+    </label>
+  </div>
+
+  <div class="timer" id="timer">00:00</div>
+
+  <div class="visualizer-wrap">
+    <canvas id="visualizer"></canvas>
+  </div>
+
+  <div class="live-transcript" id="liveTranscript">
+    <span class="placeholder">녹음을 시작하면 실시간 변환 결과가 여기에 표시됩니다...</span>
+  </div>
+
+  <div class="status" id="status">녹음 버튼을 눌러 시작하세요</div>
+
+  <div class="controls">
+    <button class="record-btn" id="recordBtn" title="녹음 시작/중지">
+      <div class="inner"></div>
+    </button>
+  </div>
+
+  <div class="recordings">
+    <div class="recordings-title">녹음 기록</div>
+    <div id="recordingsList">
+      <div class="empty-state">아직 녹음한 파일이 없습니다</div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// ============================================
+// DOM 요소
+// ============================================
+const recordBtn = document.getElementById('recordBtn');
+const timerEl = document.getElementById('timer');
+const statusEl = document.getElementById('status');
+const recordingsList = document.getElementById('recordingsList');
+const canvas = document.getElementById('visualizer');
+const canvasCtx = canvas.getContext('2d');
+const liveTranscript = document.getElementById('liveTranscript');
+const langSelect = document.getElementById('langSelect');
+const sttEnabledCb = document.getElementById('sttEnabled');
+const browserWarning = document.getElementById('browserWarning');
+
+// ============================================
+// 상태 (전역 단일 인스턴스)
+// ============================================
+const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+const STT_SUPPORTED = !!SpeechRecognitionAPI;
+
+if (!STT_SUPPORTED) {
+  browserWarning.style.display = 'block';
+  sttEnabledCb.checked = false;
+  sttEnabledCb.disabled = true;
+}
+
+// 마이크 stream과 audio context는 페이지 생애 동안 단 한 번만 생성
+let micStream = null;
+let audioContext = null;
+let analyser = null;
+
+// MediaRecorder는 녹음마다 새로 생성하지만 같은 stream을 사용
+let mediaRecorder = null;
+let audioChunks = [];
+
+// SpeechRecognition은 단 하나의 인스턴스만 사용
+let recognition = null;
+let recognitionRunning = false;  // 실제로 동작 중인지 추적
+let recognitionShouldRun = false;  // 우리가 동작하길 원하는지
+
+// 녹음 상태
+let isRecording = false;
+let startTime = 0;
+let timerInterval = null;
+let animationId = null;
+
+// STT 결과
+let currentTranscript = '';
+let interimTranscript = '';
+
+// 녹음 기록
+let recordings = [];
+
+// ============================================
+// 캔버스 설정
+// ============================================
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  canvasCtx.scale(dpr, dpr);
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+
+function drawIdle() {
+  const rect = canvas.getBoundingClientRect();
+  canvasCtx.clearRect(0, 0, rect.width, rect.height);
+  canvasCtx.fillStyle = '#d2d2d7';
+  const barCount = 40;
+  const barWidth = rect.width / barCount;
+  for (let i = 0; i < barCount; i++) {
+    canvasCtx.fillRect(i * barWidth + 2, rect.height / 2 - 1, barWidth - 4, 2);
+  }
+}
+
+function drawVisualizer() {
+  if (!analyser || !isRecording) return;
+  animationId = requestAnimationFrame(drawVisualizer);
+  const bufferLength = analyser.frequencyBinCount;
+  const dataArray = new Uint8Array(bufferLength);
+  analyser.getByteFrequencyData(dataArray);
+
+  const rect = canvas.getBoundingClientRect();
+  canvasCtx.clearRect(0, 0, rect.width, rect.height);
+
+  const barCount = 40;
+  const barWidth = rect.width / barCount;
+  const step = Math.floor(bufferLength / barCount);
+
+  for (let i = 0; i < barCount; i++) {
+    const value = dataArray[i * step] || 0;
+    const barHeight = (value / 255) * rect.height * 0.8;
+    canvasCtx.fillStyle = '#ff3b30';
+    canvasCtx.fillRect(i * barWidth + 2, (rect.height - barHeight) / 2, barWidth - 4, barHeight);
+  }
+}
+
+drawIdle();
+
+// ============================================
+// 유틸
+// ============================================
+function formatTime(ms) {
+  const totalSec = Math.floor(ms / 1000);
+  const min = String(Math.floor(totalSec / 60)).padStart(2, '0');
+  const sec = String(totalSec % 60).padStart(2, '0');
+  return `${min}:${sec}`;
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+function updateTimer() {
+  timerEl.textContent = formatTime(Date.now() - startTime);
+}
+
+function updateLiveTranscript() {
+  if (!currentTranscript && !interimTranscript) {
+    liveTranscript.innerHTML = '<span class="placeholder">녹음을 시작하면 실시간 변환 결과가 여기에 표시됩니다...</span>';
+    return;
+  }
+  let html = escapeHtml(currentTranscript);
+  if (interimTranscript) {
+    html += '<span class="interim">' + escapeHtml(interimTranscript) + '</span>';
+  }
+  liveTranscript.innerHTML = html;
+  liveTranscript.scrollTop = liveTranscript.scrollHeight;
+}
+
+// ============================================
+// 마이크 초기화 (한 번만 호출)
+// ============================================
+async function ensureMicReady() {
+  // 이미 활성화된 stream이 있으면 재사용
+  if (micStream && micStream.active && audioContext) {
+    return true;
+  }
+
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = audioContext.createAnalyser();
+    analyser.fftSize = 256;
+    const source = audioContext.createMediaStreamSource(micStream);
+    source.connect(analyser);
+
+    return true;
+  } catch (err) {
+    statusEl.textContent = '⚠️ 마이크 권한이 거부되었습니다';
+    console.error('마이크 초기화 실패:', err);
+    return false;
+  }
+}
+
+// ============================================
+// SpeechRecognition - 단일 인스턴스, 안전한 start/stop
+// ============================================
+function buildRecognition() {
+  if (!STT_SUPPORTED) return null;
+
+  const r = new SpeechRecognitionAPI();
+  r.continuous = true;
+  r.interimResults = true;
+  r.lang = langSelect.value;
+
+  r.onstart = () => {
+    recognitionRunning = true;
+  };
+
+  r.onend = () => {
+    recognitionRunning = false;
+    // 우리가 계속 켜두고 싶은데 브라우저가 끊었으면 재시작
+    if (recognitionShouldRun) {
+      // 약간의 지연을 두고 안전하게 재시작
+      setTimeout(() => {
+        if (recognitionShouldRun && !recognitionRunning) {
+          try {
+            r.start();
+          } catch (e) {
+            // InvalidStateError - 무시
+            console.warn('STT 재시작 스킵:', e.name);
+          }
+        }
+      }, 100);
+    }
+  };
+
+  r.onresult = (event) => {
+    interimTranscript = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const transcript = event.results[i][0].transcript;
+      if (event.results[i].isFinal) {
+        currentTranscript += transcript + ' ';
+      } else {
+        interimTranscript += transcript;
+      }
+    }
+    updateLiveTranscript();
+  };
+
+  r.onerror = (event) => {
+    console.warn('STT 에러:', event.error);
+    // no-speech, aborted 같은 일반 에러는 무시
+    if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+      recognitionShouldRun = false;  // 더 이상 재시도 금지
+      statusEl.textContent = '⚠️ 음성 인식 권한이 거부되었습니다';
+    }
+  };
+
+  return r;
+}
+
+function startRecognitionSafe() {
+  if (!STT_SUPPORTED || !sttEnabledCb.checked) return;
+  if (!recognition) recognition = buildRecognition();
+  if (!recognition) return;
+
+  recognition.lang = langSelect.value;
+  recognitionShouldRun = true;
+
+  if (!recognitionRunning) {
+    try {
+      recognition.start();
+    } catch (e) {
+      // 이미 시작된 상태에서 start하면 InvalidStateError - 무시
+      console.warn('STT start 스킵:', e.name);
+    }
+  }
+}
+
+function stopRecognitionSafe() {
+  recognitionShouldRun = false;
+  if (recognition && recognitionRunning) {
+    try {
+      recognition.stop();
+    } catch (e) {
+      console.warn('STT stop 스킵:', e.name);
+    }
+  }
+}
+
+// ============================================
+// 녹음 시작/중지
+// ============================================
+async function startRecording() {
+  // 1. 마이크 준비
+  const ok = await ensureMicReady();
+  if (!ok) return;
+
+  // 2. MediaRecorder 생성 (같은 stream 재사용)
+  try {
+    const mimeType = MediaRecorder.isTypeSupported('audio/webm')
+      ? 'audio/webm'
+      : 'audio/mp4';
+    mediaRecorder = new MediaRecorder(micStream, { mimeType });
+    audioChunks = [];
+
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data.size > 0) audioChunks.push(e.data);
+    };
+
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(audioChunks, { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const duration = timerEl.textContent;
+      const finalText = (currentTranscript + interimTranscript).trim();
+      addRecording(url, duration, blob, finalText);
+      finishRecording();
+    };
+
+    // 3. 상태 초기화
+    currentTranscript = '';
+    interimTranscript = '';
+    updateLiveTranscript();
+
+    // 4. 녹음 시작
+    mediaRecorder.start();
+    isRecording = true;
+    startTime = Date.now();
+    timerInterval = setInterval(updateTimer, 100);
+
+    // 5. STT 시작
+    startRecognitionSafe();
+
+    // 6. UI 업데이트
+    recordBtn.classList.add('recording');
+    statusEl.textContent = '● 녹음 중...';
+    statusEl.classList.add('recording');
+
+    drawVisualizer();
+  } catch (err) {
+    console.error('녹음 시작 실패:', err);
+    statusEl.textContent = '⚠️ 녹음 시작 실패';
+  }
+}
+
+function stopRecording() {
+  if (!isRecording) return;
+  isRecording = false;
+  stopRecognitionSafe();
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+    mediaRecorder.stop();
+  }
+}
+
+function finishRecording() {
+  clearInterval(timerInterval);
+  timerInterval = null;
+  if (animationId) {
+    cancelAnimationFrame(animationId);
+    animationId = null;
+  }
+
+  recordBtn.classList.remove('recording');
+  statusEl.textContent = '녹음 완료';
+  statusEl.classList.remove('recording');
+  timerEl.textContent = '00:00';
+  drawIdle();
+
+  setTimeout(() => {
+    if (!isRecording) {
+      statusEl.textContent = '녹음 버튼을 눌러 시작하세요';
+      currentTranscript = '';
+      interimTranscript = '';
+      updateLiveTranscript();
+    }
+  }, 2000);
+}
+
+// ============================================
+// 녹음 기록 렌더링
+// ============================================
+function addRecording(url, duration, blob, transcript) {
+  const id = Date.now();
+  recordings.unshift({ id, url, duration, blob, transcript });
+  renderRecordings();
+}
+
+function renderRecordings() {
+  if (recordings.length === 0) {
+    recordingsList.innerHTML = '<div class="empty-state">아직 녹음한 파일이 없습니다</div>';
+    return;
+  }
+  recordingsList.innerHTML = recordings.map((r, idx) => `
+    <div class="recording-item">
+      <div class="top">
+        <div class="recording-info">#${recordings.length - idx}<br><small>${r.duration}</small></div>
+        <audio controls src="${r.url}"></audio>
+        <div class="actions">
+          <button class="icon-btn copy" data-id="${r.id}" data-action="copy" title="텍스트 복사" ${!r.transcript ? 'disabled' : ''}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+          </button>
+          <button class="icon-btn" data-id="${r.id}" data-action="download" title="다운로드">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+              <polyline points="7 10 12 15 17 10"/>
+              <line x1="12" y1="15" x2="12" y2="3"/>
+            </svg>
+          </button>
+          <button class="icon-btn delete" data-id="${r.id}" data-action="delete" title="삭제">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6"/>
+              <path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"/>
+              <path d="M10 11v6M14 11v6"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="transcript-box ${!r.transcript ? 'empty' : ''}">${r.transcript ? escapeHtml(r.transcript) : '(변환된 텍스트 없음)'}</div>
+    </div>
+  `).join('');
+
+  recordingsList.querySelectorAll('.icon-btn').forEach(btn => {
+    btn.onclick = () => {
+      if (btn.disabled) return;
+      const id = parseInt(btn.dataset.id);
+      const action = btn.dataset.action;
+      const rec = recordings.find(r => r.id === id);
+      if (!rec) return;
+
+      if (action === 'download') {
+        const a = document.createElement('a');
+        a.href = rec.url;
+        const ext = rec.blob.type.includes('webm') ? 'webm' : 'm4a';
+        a.download = `녹음_${new Date(id).toISOString().slice(0,19).replace(/[:T]/g,'-')}.${ext}`;
+        a.click();
+      } else if (action === 'delete') {
+        const idx = recordings.findIndex(r => r.id === id);
+        if (idx !== -1) {
+          URL.revokeObjectURL(recordings[idx].url);
+          recordings.splice(idx, 1);
+          renderRecordings();
+        }
+      } else if (action === 'copy') {
+        if (rec.transcript) {
+          navigator.clipboard.writeText(rec.transcript).then(() => {
+            const original = btn.innerHTML;
+            btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+            setTimeout(() => { btn.innerHTML = original; }, 1200);
+          });
+        }
+      }
+    };
+  });
+}
+
+// ============================================
+// 이벤트
+// ============================================
+recordBtn.addEventListener('click', () => {
+  if (isRecording) stopRecording();
+  else startRecording();
+});
+
+// 언어 변경 - recognition이 동작 중이면 다음 재시작 때 반영됨
+langSelect.addEventListener('change', () => {
+  if (recognition) recognition.lang = langSelect.value;
+});
+
+// 페이지 떠날 때 리소스 정리
+window.addEventListener('beforeunload', () => {
+  recognitionShouldRun = false;
+  if (recognition) {
+    try { recognition.abort(); } catch (e) {}
+  }
+  if (micStream) {
+    micStream.getTracks().forEach(t => t.stop());
+  }
+  if (audioContext) {
+    audioContext.close();
+  }
+});
+</script>
+</body>
+</html>
